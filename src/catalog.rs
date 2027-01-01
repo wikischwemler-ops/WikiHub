@@ -3,6 +3,7 @@
 //!
 //! Private repositories need a sign-in. WikiHub takes the one of the GitHub CLI (`gh`) at the
 //! moment of asking; it is never saved, shown or sent anywhere but to api.github.com.
+use crate::version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
@@ -55,7 +56,7 @@ impl Source {
         self.token.is_some()
     }
 
-    fn request(&self, url: &str, accept: &str) -> Result<ureq::Response, Error> {
+    fn request(&self, url: &str, accept: &str, from: u64) -> Result<ureq::Response, Error> {
         // Only addresses of the same server, so the sign-in cannot go elsewhere.
         if !url.starts_with(&format!("{}/", self.base)) {
             return Err(Error::Other(format!("unexpected address: {url}")));
@@ -71,6 +72,9 @@ impl Source {
         if let Some(t) = &self.token {
             r = r.set("Authorization", &format!("Bearer {t}"));
         }
+        if from > 0 {
+            r = r.set("Range", &format!("bytes={from}-"));
+        }
         r.call().map_err(|e| match e {
             ureq::Error::Status(404, _) => Error::Missing,
             ureq::Error::Status(401, _) => Error::SignIn,
@@ -81,13 +85,23 @@ impl Source {
     }
 
     fn json(&self, path: &str) -> Result<Value, Error> {
-        let r = self.request(&format!("{}{path}", self.base), "application/vnd.github+json")?;
+        let url = format!("{}{path}", self.base);
+        let ask = || self.request(&url, "application/vnd.github+json", 0);
+        // A short gap in the connection is no reason to come back with nothing.
+        let r = ask().or_else(|e| if e == Error::Offline { std::thread::sleep(Duration::from_secs(2)); ask() } else { Err(e) })?;
         r.into_json().map_err(|e| Error::Other(e.to_string()))
     }
 
-    /// The bytes of a setup.
-    pub fn open(&self, setup: &Setup) -> Result<Box<dyn std::io::Read + Send + Sync>, Error> {
-        Ok(self.request(&setup.url, "application/octet-stream")?.into_reader())
+    /// The bytes of a setup from this one on, and with which one they really begin.
+    pub fn open(&self, setup: &Setup, from: u64) -> Result<(Box<dyn std::io::Read + Send + Sync>, u64), Error> {
+        let r = self.request(&setup.url, "application/octet-stream", from)?;
+        let from = if r.status() == 206 { from } else { 0 };
+        Ok((r.into_reader(), from))
+    }
+
+    #[cfg(test)]
+    pub fn local(base: String) -> Source {
+        Source { base, token: None }
     }
 }
 
@@ -159,8 +173,8 @@ pub fn load(source: &Source) -> Result<Vec<Tool>, Error> {
 fn newest(all: Vec<Tool>) -> Vec<Tool> {
     let mut out: Vec<Tool> = Vec::new();
     for t in all {
-        let own = |t: &Tool| t.repo.eq_ignore_ascii_case(&t.name);
-        match out.iter_mut().find(|o| o.name.eq_ignore_ascii_case(&t.name)) {
+        let own = |t: &Tool| version::key(&t.repo) == version::key(&t.name);
+        match out.iter_mut().find(|o| version::key(&o.name) == version::key(&t.name)) {
             Some(o) if newer(&t.version, &o.version) || (!newer(&o.version, &t.version) && own(&t) && !own(o)) => *o = t,
             Some(_) => {}
             None => out.push(t),
@@ -178,9 +192,12 @@ fn wanted(repo: &Value) -> bool {
 fn tool(repo: &Value, release: &Value) -> Option<Tool> {
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let (name, asset) = release["assets"].as_array()?.iter().find_map(|a| Some((program(a["name"].as_str()?)?, a)))?;
+    // The same name in another spelling: the repository says how the program is called.
+    let repo_name = s(&repo["name"]);
+    let name = if version::key(&repo_name) == version::key(&name) { repo_name.clone() } else { name };
     Some(Tool {
         name,
-        repo: s(&repo["name"]),
+        repo: repo_name,
         about: s(&repo["description"]),
         private: repo["private"] == true,
         version: s(&release["tag_name"]).trim_start_matches(['v', 'V']).to_string(),
@@ -252,6 +269,9 @@ mod tests {
         assert_eq!((t.name.as_str(), t.version.as_str(), t.date.as_str(), t.notes.as_str()), ("GitCraft", "0.6.3", "2027-01-01", "a\nb"));
         assert_eq!((t.setup.url.as_str(), t.setup.sha256.as_str(), t.private), ("u", "ab", true));
         assert!(tool(&repo, &serde_json::json!({"tag_name": "v1", "assets": [{"name": "x.zip"}]})).is_none());
+        let named = |repo: &str, file: &str| tool(&serde_json::json!({"name": repo}), &serde_json::json!({"tag_name": "v1", "assets": [{"name": file}]})).unwrap().name;
+        assert_eq!(named("Esp32_LogicAnalyzer", "Esp32LogicAnalyzer-Setup-0.5.2.exe"), "Esp32_LogicAnalyzer");
+        assert_eq!(named("ScreenCraft-archiv", "ScreenCraft-Setup-0.6.23.exe"), "ScreenCraft");
     }
 
     #[test]
@@ -277,7 +297,7 @@ mod tests {
     fn the_sign_in_goes_to_github_only() {
         let s = Source { base: GITHUB.into(), token: Some("secret".into()) };
         for url in ["https://example.com/x", "https://api.github.com.example.com/x"] {
-            assert!(matches!(s.request(url, "x"), Err(Error::Other(_))));
+            assert!(matches!(s.request(url, "x", 0), Err(Error::Other(_))));
         }
     }
 }

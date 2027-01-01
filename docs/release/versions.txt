@@ -3,6 +3,15 @@
 # then the changes: "+" new, "~" changed, "!" fixed.
 # After a change run: python tools/make_version_line.py
 
+0.2.0 2027-01-01
+One place for all updates: WikiHub looks in the background and tells what is new.
++ Looks for updates in the background and tells about them
++ Asks the programs themselves for their version
++ Installs programs that need administrator rights
+! A download that breaks off goes on by itself
+! Installed programs with another spelling or a version in their name were not seen
+! A second entry in Windows could show the wrong version
+
 0.1.1 2027-01-01
 Each program is in the list once, in its newest version.
 ! A program from two repositories was there twice

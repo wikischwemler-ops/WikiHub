@@ -23,11 +23,13 @@ pub struct Settings {
     pub mode: String,
     /// Id of the colour theme.
     pub colors: String,
+    /// Look for updates in the background and tell about them.
+    pub watch: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { german: windows_is_german(), mode: crate::palette::DEFAULT_MODE.id().into(), colors: crate::palette::DEFAULT_ID.into() }
+        Settings { german: windows_is_german(), mode: crate::palette::DEFAULT_MODE.id().into(), colors: crate::palette::DEFAULT_ID.into(), watch: true }
     }
 }
 
@@ -70,6 +72,15 @@ pub fn last_list() -> Vec<Tool> {
 
 pub fn keep_list(l: &Vec<Tool>) {
     write("tools.json", l);
+}
+
+/// The updates that were last told about.
+pub fn last_told() -> Vec<String> {
+    read("told.json").unwrap_or_default()
+}
+
+pub fn keep_told(l: &Vec<String>) {
+    write("told.json", l);
 }
 
 #[cfg(test)]

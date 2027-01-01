@@ -3,7 +3,7 @@
 ; Build: tools\build_installer.bat
 
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.2.0"
 #endif
 #ifndef Program
   #define Program "..\target\release\wikihub.exe"
@@ -42,6 +42,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "WikiHub.exe"; Flags: ignoreversion
+Source: "wikihub.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -52,3 +53,22 @@ Name: "{autodesktop}\WikiHub"; Filename: "{app}\WikiHub.exe"; Tasks: desktopicon
 Filename: "{app}\WikiHub.exe"; Description: "{cm:LaunchProgram,WikiHub}"; Flags: nowait postinstall skipifsilent
 ; Update started from WikiHub itself (silent): open the new version afterwards.
 Filename: "{app}\WikiHub.exe"; Flags: nowait; Check: WizardSilent
+
+[Registry]
+; Written by WikiHub while it looks for updates in the background.
+Root: HKCU; Subkey: "Software\WikiHub"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "WikiHub"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
+
+[UninstallRun]
+Filename: "{app}\WikiHub.exe"; Parameters: "--stop"; RunOnceId: "StopWatch"
+
+[Code]
+{ The part in the background would keep its file in use. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\wikihub.json')) then
+    Exec(ExpandConstant('{app}\WikiHub.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
