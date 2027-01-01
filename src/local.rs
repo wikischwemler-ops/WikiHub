@@ -122,6 +122,7 @@ fn elevated(exe: &Path, args: &str) -> Result<i32, Problem> {
 }
 
 /// Loads a setup and checks it against the checksum of GitHub. `done` counts the bytes.
+/// When the connection breaks, it goes on where it stopped.
 pub fn download(source: &Source, setup: &Setup, done: &AtomicU64, stop: &dyn Fn() -> bool) -> Result<PathBuf, Problem> {
     if setup.sha256.len() != 64 {
         return Err(Problem::NoChecksum);
@@ -130,34 +131,63 @@ pub fn download(source: &Source, setup: &Setup, done: &AtomicU64, stop: &dyn Fn(
     let dir = std::env::temp_dir().join("WikiHub");
     std::fs::create_dir_all(&dir).map_err(io)?;
     let dest = dir.join(&setup.file);
-    let mut from = source.open(setup).map_err(Problem::Net)?;
     let mut file = std::fs::File::create(&dest).map_err(io)?;
-    let mut hash = sha2::Sha256::new();
-    let mut buf = vec![0u8; 1 << 16];
-    done.store(0, Ordering::Relaxed);
-    let result = loop {
-        if stop() {
-            break Err(Problem::Stopped);
-        }
-        match from.read(&mut buf) {
-            Ok(0) => break Ok(()),
-            Ok(n) => {
-                hash.update(&buf[..n]);
-                if let Err(e) = file.write_all(&buf[..n]) {
-                    break Err(io(e));
-                }
-                done.fetch_add(n as u64, Ordering::Relaxed);
-            }
-            Err(_) => break Err(Problem::Net(crate::catalog::Error::Offline)),
-        }
-    };
+    let result = load(source, setup, &mut file, done, stop);
     drop(file);
-    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    let result = result.and(if got == setup.sha256 { Ok(()) } else { Err(Problem::Damaged) });
     if result.is_err() {
         let _ = std::fs::remove_file(&dest);
     }
     result.map(|()| dest)
+}
+
+fn load(source: &Source, setup: &Setup, file: &mut std::fs::File, done: &AtomicU64, stop: &dyn Fn() -> bool) -> Result<(), Problem> {
+    use crate::catalog::Error;
+    /// Pauses in seconds between tries that bring nothing new.
+    const PAUSES: [u64; 5] = [1, 2, 4, 8, 15];
+    let io = |e: std::io::Error| Problem::Other(e.to_string());
+    let (mut hash, mut have, mut vain) = (sha2::Sha256::new(), 0u64, 0);
+    let mut buf = vec![0u8; 1 << 16];
+    done.store(0, Ordering::Relaxed);
+    loop {
+        let before = have;
+        match source.open(setup, have) {
+            Ok((mut from, at)) => {
+                if at != have {
+                    // The server begins again.
+                    std::io::Seek::rewind(file).and_then(|()| file.set_len(0)).map_err(io)?;
+                    (hash, have) = (sha2::Sha256::new(), 0);
+                }
+                loop {
+                    if stop() {
+                        return Err(Problem::Stopped);
+                    }
+                    let Ok(n) = from.read(&mut buf) else { break };
+                    if n == 0 {
+                        break;
+                    }
+                    hash.update(&buf[..n]);
+                    file.write_all(&buf[..n]).map_err(io)?;
+                    have += n as u64;
+                    done.store(have, Ordering::Relaxed);
+                }
+                if have >= setup.size {
+                    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+                    return if got == setup.sha256 { Ok(()) } else { Err(Problem::Damaged) };
+                }
+            }
+            Err(Error::Offline) | Err(Error::Other(_)) => {}
+            Err(e) => return Err(Problem::Net(e)),
+        }
+        vain = if have > before { 0 } else { vain + 1 };
+        let Some(pause) = PAUSES.get(vain) else { return Err(Problem::Broken) };
+        let end = Instant::now() + Duration::from_secs(*pause);
+        while Instant::now() < end {
+            if stop() {
+                return Err(Problem::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,6 +197,8 @@ pub enum Problem {
     Net(crate::catalog::Error),
     NoChecksum,
     Damaged,
+    /// The connection broke again and again.
+    Broken,
     Stopped,
     /// The setup ended with this code.
     Setup(i32),
@@ -376,6 +408,50 @@ mod tests {
         assert_eq!(program(&d, "YT MPx Loader", &icon("YtMp3Loader.exe")), Some(d.join("YtMp3Loader.exe")));
         assert_eq!(program(&d, "Other", &icon("unins000.exe")), None);
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// A server that hangs up after 1000 bytes each time, and may not know how to go on.
+    fn shaky(data: Vec<u8>, goes_on: bool) -> String {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut part = 1000;
+            for mut c in l.incoming().flatten() {
+                let mut ask = [0u8; 2000];
+                let n = c.read(&mut ask).unwrap_or(0);
+                let ask = String::from_utf8_lossy(&ask[..n]).to_lowercase();
+                let from = ask.split("range: bytes=").nth(1).and_then(|r| r.split('-').next()?.parse::<usize>().ok()).filter(|_| goes_on).unwrap_or(0);
+                let rest = &data[from..];
+                let _ = write!(c, "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", if from > 0 { "206 Partial" } else { "200 OK" }, rest.len());
+                let _ = c.write_all(&rest[..rest.len().min(part)]);
+                if !goes_on {
+                    part += 2000;
+                }
+            }
+        });
+        base
+    }
+
+    #[test]
+    fn a_broken_download_goes_on() {
+        let data: Vec<u8> = (0..3500u32).map(|i| (i % 251) as u8).collect();
+        let sha256: String = sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+        for goes_on in [true, false] {
+            let base = shaky(data.clone(), goes_on);
+            let setup = Setup { file: format!("shaky-{goes_on}.exe"), url: format!("{base}/x"), size: 3500, sha256: sha256.clone() };
+            let done = AtomicU64::new(0);
+            let p = download(&Source::local(base), &setup, &done, &|| false).unwrap();
+            assert_eq!((std::fs::read(&p).unwrap() == data, done.load(Ordering::Relaxed)), (true, 3500));
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    #[test]
+    fn a_wrong_download_is_thrown_away() {
+        let base = shaky(vec![7; 500], true);
+        let setup = Setup { file: "wrong.exe".into(), url: format!("{base}/x"), size: 500, sha256: "0".repeat(64) };
+        assert_eq!(download(&Source::local(base), &setup, &AtomicU64::new(0), &|| false), Err(Problem::Damaged));
+        assert!(!std::env::temp_dir().join("WikiHub").join("wrong.exe").exists());
     }
 
     #[test]

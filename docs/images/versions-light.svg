@@ -14,13 +14,16 @@
 <rect x="160.5" y="159.5" width="359" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="173.5" r="4" fill="#1a7f37"/>
 <text x="186" y="178.5" font-size="14" fill="#1f2328">Installs programs that need administrator rights</text>
+<rect x="527.5" y="159.5" width="337" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<circle cx="542" cy="173.5" r="4" fill="#9a6700"/>
+<text x="553" y="178.5" font-size="14" fill="#1f2328">A download that breaks off goes on by itself</text>
 <rect x="160.5" y="198.5" width="585" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="212.5" r="4" fill="#9a6700"/>
 <text x="186" y="217.5" font-size="14" fill="#1f2328">Installed programs with another spelling or a version in their name were not seen</text>
 <rect x="160.5" y="237.5" width="429" height="28" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
 <circle cx="175" cy="251.5" r="4" fill="#9a6700"/>
 <text x="186" y="256.5" font-size="14" fill="#1f2328">A second entry in Windows could show the wrong version</text>
-<text x="160" y="289" font-size="14" fill="#59636e">New 3 · Fixed 2</text>
+<text x="160" y="289" font-size="14" fill="#59636e">New 3 · Fixed 3</text>
 <text x="110" y="336" font-size="20" fill="#1f2328" font-weight="600" text-anchor="end">v0.1.1</text>
 <text x="110" y="358" font-size="14" fill="#59636e" text-anchor="end">Jan 1, 2027</text>
 <text x="160" y="335" font-size="16" fill="#1f2328">Each program is in the list once, in its newest version.</text>

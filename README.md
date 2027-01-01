@@ -15,6 +15,7 @@ One window for all my Windows programs: install them, update them with one click
 - New programs appear by themselves as soon as they have a release with a setup.
 - WikiHub looks for updates in the background, starts with Windows for that and **tells** what is new beside
   the clock. It installs nothing by itself. *Menu* turns this off.
+- A download that breaks off goes on by itself.
 - WikiHub updates itself the same way.
 - The looks of the other tools, each light and dark. English and German, as Windows is set.
 

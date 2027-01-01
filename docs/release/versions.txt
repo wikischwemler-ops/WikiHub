@@ -8,6 +8,7 @@ One place for all updates: WikiHub looks in the background and tells what is new
 + Looks for updates in the background and tells about them
 + Asks the programs themselves for their version
 + Installs programs that need administrator rights
+! A download that breaks off goes on by itself
 ! Installed programs with another spelling or a version in their name were not seen
 ! A second entry in Windows could show the wrong version
 

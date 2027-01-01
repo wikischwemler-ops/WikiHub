@@ -103,6 +103,7 @@ fn problem_text(p: &Problem) -> String {
         Problem::Net(e) => net_text(e),
         Problem::NoChecksum => t("GitHub nennt keine Prüfsumme. Nicht installiert.", "GitHub lists no checksum. Not installed.").into(),
         Problem::Damaged => t("Der Download ist beschädigt und wurde verworfen.", "The download is damaged and was discarded.").into(),
+        Problem::Broken => t("Der Download brach mehrmals ab. Versuche es später nochmal.", "The download broke off several times. Try again later.").into(),
         Problem::Stopped => String::new(),
         Problem::Open => t("Das Programm ist noch offen. Schließe es, dann nochmal.", "The program is still open. Close it, then try again.").into(),
         Problem::Setup(5 | 8 | 1) => t("Das Setup hat abgebrochen. Ist das Programm noch offen?", "The setup gave up. Is the program still open?").into(),
@@ -670,7 +671,7 @@ mod tests {
 
     #[test]
     fn says_what_went_wrong() {
-        for p in [Problem::Open, Problem::NoChecksum, Problem::Damaged, Problem::Setup(5), Problem::Setup(2), Problem::NotThere, Problem::Net(Error::Offline), Problem::Net(Error::Limit)] {
+        for p in [Problem::Open, Problem::Broken, Problem::NoChecksum, Problem::Damaged, Problem::Setup(5), Problem::Setup(2), Problem::NotThere, Problem::Net(Error::Offline), Problem::Net(Error::Limit)] {
             for german in [false, true] {
                 settings::speak(german);
                 assert!(problem_text(&p).len() > 15);

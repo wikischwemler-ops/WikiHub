@@ -89,6 +89,9 @@ mod tests {
         for n in ["YT MPx Loader", "YT-MPx-Loader", "yt_mpx_loader", "YT MPx Loader 2.3.1", "YT MPx Loader version 2.3.1"] {
             assert_eq!(key(n), "ytmpxloader", "{n}");
         }
+        // Seen on a real computer: the name of the setup and what Windows lists.
+        assert_eq!(key("Esp32LogicAnalyzer"), key("Esp32 LogicAnalyzer"));
+        assert_eq!(key("CR95HF-NFC-Tool"), key("CR95HF NFC-Tool version 1.0"));
         assert_ne!(key("GitCraft Helper"), key("GitCraft"));
         assert_eq!(key("3.2"), "32");
     }
