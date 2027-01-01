@@ -1,6 +1,6 @@
 [package]
 name = "wikihub"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "One window for all programs of wikischwemler-ops: install them, update them with one click, start them"
 license = "MIT"

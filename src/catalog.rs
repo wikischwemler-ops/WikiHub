@@ -151,9 +151,23 @@ pub fn load(source: &Source) -> Result<Vec<Tool>, Error> {
     if let Some(e) = failed.into_inner().unwrap() {
         return Err(e);
     }
-    let mut all = found.into_inner().unwrap();
-    all.sort_by_key(|t: &Tool| t.name.to_lowercase());
-    Ok(all)
+    Ok(newest(found.into_inner().unwrap()))
+}
+
+/// One entry for each program, by name. An archive or a second repository can offer the same
+/// program: the newest version counts, then the repository that is named like the program.
+fn newest(all: Vec<Tool>) -> Vec<Tool> {
+    let mut out: Vec<Tool> = Vec::new();
+    for t in all {
+        let own = |t: &Tool| t.repo.eq_ignore_ascii_case(&t.name);
+        match out.iter_mut().find(|o| o.name.eq_ignore_ascii_case(&t.name)) {
+            Some(o) if newer(&t.version, &o.version) || (!newer(&o.version, &t.version) && own(&t) && !own(o)) => *o = t,
+            Some(_) => {}
+            None => out.push(t),
+        }
+    }
+    out.sort_by_key(|t| t.name.to_lowercase());
+    out
 }
 
 fn wanted(repo: &Value) -> bool {
@@ -238,6 +252,18 @@ mod tests {
         assert_eq!((t.name.as_str(), t.version.as_str(), t.date.as_str(), t.notes.as_str()), ("GitCraft", "0.6.3", "2027-01-01", "a\nb"));
         assert_eq!((t.setup.url.as_str(), t.setup.sha256.as_str(), t.private), ("u", "ab", true));
         assert!(tool(&repo, &serde_json::json!({"tag_name": "v1", "assets": [{"name": "x.zip"}]})).is_none());
+    }
+
+    #[test]
+    fn a_program_from_two_repositories_is_there_once() {
+        let t = |repo: &str, version: &str| Tool { name: "ScreenCraft".into(), repo: repo.into(), version: version.into(), ..Tool::default() };
+        let (now, old) = (t("ScreenCraft", "0.6.24"), t("ScreenCraft-archiv", "0.6.23"));
+        assert_eq!(newest(vec![now.clone(), old.clone()]), [now.clone()]);
+        assert_eq!(newest(vec![old, now.clone()]), [now.clone()]);
+        // The same version in both: the repository of the program itself.
+        let copy = t("ScreenCraft-archiv", "0.6.24");
+        assert_eq!(newest(vec![copy.clone(), now.clone()]), [now.clone()]);
+        assert_eq!(newest(vec![now.clone(), copy]), [now]);
     }
 
     #[test]

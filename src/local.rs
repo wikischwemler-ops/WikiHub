@@ -232,17 +232,20 @@ pub fn close(name: &str) -> Result<(), Problem> {
     Ok(())
 }
 
-/// The icon of a program as 32 × 32 RGBA points.
+/// Width and height of the icons: sharp on screens with 150 % and more.
+pub const ICON: usize = 64;
+
+/// The icon of a program as `ICON` × `ICON` RGBA points. Windows picks the picture of this size;
+/// the "large" icon would have another size on each screen.
 pub fn icon(exe: &Path) -> Option<Vec<u8>> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, ReleaseDC, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
-    use windows_sys::Win32::UI::Shell::ExtractIconExW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
-    const N: i32 = 32;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, PrivateExtractIconsW, ICONINFO};
+    const N: i32 = ICON as i32;
     let wide: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
     unsafe {
         let mut icon = std::ptr::null_mut();
-        if ExtractIconExW(wide.as_ptr(), 0, &mut icon, std::ptr::null_mut(), 1) == 0 || icon.is_null() {
+        if PrivateExtractIconsW(wide.as_ptr(), 0, N, N, &mut icon, std::ptr::null_mut(), 1, 0) != 1 || icon.is_null() {
             return None;
         }
         let mut info: ICONINFO = std::mem::zeroed();

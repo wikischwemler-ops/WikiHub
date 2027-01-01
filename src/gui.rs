@@ -356,7 +356,7 @@ impl App {
     fn icon(&mut self, ui: &Ui, tool: &Tool, r: Rect) {
         let tex = self.icons.entry(tool.name.clone()).or_insert_with(|| {
             let px = local::icon(local::find(&self.installed, &tool.name)?.exe.as_ref()?)?;
-            Some(ui.ctx().load_texture(&tool.name, egui::ColorImage::from_rgba_unmultiplied([32, 32], &px), egui::TextureOptions::LINEAR))
+            Some(ui.ctx().load_texture(&tool.name, egui::ColorImage::from_rgba_unmultiplied([local::ICON; 2], &px), egui::TextureOptions::LINEAR))
         });
         if let Some(tex) = tex {
             ui.painter().image(tex.id(), r.shrink(2.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
