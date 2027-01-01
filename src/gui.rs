@@ -30,7 +30,8 @@ enum Dialog {
     Notes(Tool),
 }
 
-type Answer = Result<(Vec<Tool>, Source), (Error, Source)>;
+/// What is installed, and what GitHub has.
+type Answer = (Vec<Installed>, Option<Result<(Vec<Tool>, Source), (Error, Source)>>);
 
 struct App {
     settings: Settings,
@@ -41,7 +42,6 @@ struct App {
     asking: Option<Receiver<Answer>>,
     error: Option<Error>,
     work: Work,
-    seen: u64,
     tab: Tab,
     dialog: Option<Dialog>,
     guard: fit::Guard,
@@ -129,16 +129,17 @@ impl App {
             Some("updates") => Tab::Updates,
             _ => Tab::All,
         };
+        let on = s.watch;
+        std::thread::spawn(move || crate::watch::set(on));
         let mut app = App {
             settings: s,
             source: None,
             tools: settings::last_list(),
-            installed: local::all(),
+            installed: Vec::new(),
             icons: HashMap::new(),
             asking: None,
             error: None,
             work: Work::default(),
-            seen: 0,
             tab,
             dialog: None,
             guard: fit::Guard::default(),
@@ -157,21 +158,25 @@ impl App {
         let (tx, rx) = channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
+            let installed = local::all();
+            // The installed ones are there at once; GitHub takes a moment.
+            let _ = tx.send((installed.clone(), None));
+            ctx.request_repaint();
             let source = Source::github();
-            let _ = tx.send(match catalog::load(&source) {
+            let _ = tx.send((installed, Some(match catalog::load(&source) {
                 Ok(l) => Ok((l, source)),
                 Err(e) => Err((e, source)),
-            });
+            })));
             ctx.request_repaint();
         });
         self.asking = Some(rx);
-        self.look_again();
     }
 
-    /// Reads from Windows what is installed.
-    fn look_again(&mut self) {
-        self.installed = local::all();
-        self.icons.clear();
+    fn here(&mut self, installed: Vec<Installed>) {
+        if self.installed != installed {
+            self.installed = installed;
+            self.icons.clear();
+        }
     }
 
     fn version(&self, tool: &Tool) -> Option<String> {
@@ -196,7 +201,7 @@ impl App {
     fn install(&mut self, ctx: &egui::Context, mut tools: Vec<Tool>) {
         tools.sort_by_key(|t| t.name == NAME);
         let run = local::running();
-        let open: Vec<String> = tools.iter().filter(|t| t.name != NAME && local::is_running(&run, &t.name)).map(|t| t.name.clone()).collect();
+        let open: Vec<String> = tools.iter().filter(|t| t.name != NAME && local::is_running(&run, &local::file_of(&self.installed, &t.name))).map(|t| t.name.clone()).collect();
         if open.is_empty() {
             tools.iter().for_each(|t| self.add(ctx, t, Kind::Install));
         } else {
@@ -205,7 +210,11 @@ impl App {
     }
 
     fn take_answers(&mut self, ctx: &egui::Context) {
-        if let Some(a) = self.asking.as_ref().and_then(|r| r.try_recv().ok()) {
+        while let Some((installed, a)) = self.asking.as_ref().and_then(|r| r.try_recv().ok()) {
+            if !self.work.busy() {
+                self.here(installed);
+            }
+            let Some(a) = a else { continue };
             self.asking = None;
             match a {
                 Ok((l, s)) => {
@@ -225,9 +234,8 @@ impl App {
             // The setup replaces this program and opens the new one.
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if self.work.ended() != self.seen {
-            self.seen = self.work.ended();
-            self.look_again();
+        if let Some(i) = self.work.take_installed() {
+            self.here(i);
         }
     }
 
@@ -236,7 +244,7 @@ impl App {
         let run = local::running();
         for t in self.tools.clone() {
             let asked = self.start.install.iter().any(|n| n.eq_ignore_ascii_case(&t.name));
-            let old = self.start.update_all && self.outdated(&t) && t.name != NAME && !local::is_running(&run, &t.name);
+            let old = self.start.update_all && self.outdated(&t) && t.name != NAME && !local::is_running(&run, &local::file_of(&self.installed, &t.name));
             if asked || old {
                 self.add(ctx, &t, Kind::Install);
             } else if self.start.remove.iter().any(|n| n.eq_ignore_ascii_case(&t.name)) {
@@ -341,6 +349,9 @@ impl App {
                 ui.radio_value(&mut self.settings.german, false, "English");
             });
             ui.separator();
+            ui.checkbox(&mut self.settings.watch, t("Im Hintergrund nach Updates sehen", "Look for updates in the background"))
+                .on_hover_text(t("Startet mit Windows und meldet neue Versionen. Installiert nichts von selbst. Die anderen Programme suchen dann nicht mehr einzeln.", "Starts with Windows and tells about new versions. Installs nothing by itself. The other programs then stop looking on their own."));
+            ui.separator();
             let signed = self.source.as_ref().is_some_and(Source::signed_in);
             ui.label(RichText::new(if signed { t("Bei GitHub angemeldet (gh)", "Signed in to GitHub (gh)") } else { t("Ohne Anmeldung: nur öffentliche Programme", "Not signed in: public programs only") }).color(muted()));
             ui.label(RichText::new(format!("{NAME} {}", env!("CARGO_PKG_VERSION"))).color(muted()));
@@ -350,6 +361,10 @@ impl App {
             settings::speak(self.settings.german);
             theme::choose(ui.ctx(), Mode::from_id(&self.settings.mode), &self.settings.colors);
             settings::save(&self.settings);
+            if self.settings.watch != before.watch {
+                let on = self.settings.watch;
+                std::thread::spawn(move || crate::watch::set(on));
+            }
         }
     }
 
@@ -420,7 +435,7 @@ impl App {
                         self.install(&ctx, vec![tool.clone()]);
                     }
                 }
-                if let Some(i) = local::find(&self.installed, &tool.name).filter(|i| i.exe.is_some() && i.name != NAME) {
+                if let Some(i) = local::find(&self.installed, &tool.name).filter(|i| i.exe.is_some() && tool.name != NAME) {
                     if ui.add(egui::Button::new(t("Starten", "Start")).min_size(vec2(84.0, H))).clicked() {
                         if let Err(e) = local::start(i) {
                             self.error = Some(Error::Other(e));

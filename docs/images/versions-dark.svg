@@ -1,31 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" font-family="'Segoe UI', system-ui, -apple-system, 'Noto Sans', Helvetica, Arial, sans-serif"><title>The newest versions of WikiHub</title>
-<path d="M134 26V212" stroke="#3d444d" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#4493f8"/><circle cx="134" cy="212" r="6" fill="#9198a1"/>
-<text x="110" y="33" font-size="20" fill="#f0f6fc" font-weight="600" text-anchor="end">v0.1.1</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 611" width="880" height="611" font-family="'Segoe UI', system-ui, -apple-system, 'Noto Sans', Helvetica, Arial, sans-serif"><title>The newest versions of WikiHub</title>
+<path d="M134 26V483" stroke="#3d444d" stroke-width="2"/><circle cx="134" cy="26" r="6" fill="#4493f8"/><circle cx="134" cy="329" r="6" fill="#9198a1"/><circle cx="134" cy="483" r="6" fill="#9198a1"/>
+<text x="110" y="33" font-size="20" fill="#f0f6fc" font-weight="600" text-anchor="end">v0.2.0</text>
 <text x="110" y="55" font-size="14" fill="#9198a1" text-anchor="end">Jan 1, 2027</text>
 <rect x="160" y="14" width="60" height="24" rx="12" fill="#13294b"/>
 <text x="190" y="31" font-size="14" fill="#4493f8" font-weight="600" text-anchor="middle">Latest</text>
-<text x="160" y="64" font-size="16" fill="#f0f6fc">Each program is in the list once, in its newest version.</text>
-<rect x="160.5" y="81.5" width="368" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="175" cy="95.5" r="4" fill="#d29922"/>
-<text x="186" y="100.5" font-size="14" fill="#f0f6fc">A program from two repositories was there twice</text>
-<rect x="160.5" y="120.5" width="382" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="175" cy="134.5" r="4" fill="#d29922"/>
-<text x="186" y="139.5" font-size="14" fill="#f0f6fc">Icons were cut off on screens with 125 % and more</text>
-<text x="160" y="172" font-size="14" fill="#9198a1">Fixed 2</text>
-<text x="110" y="219" font-size="20" fill="#f0f6fc" font-weight="600" text-anchor="end">v0.1.0</text>
-<text x="110" y="241" font-size="14" fill="#9198a1" text-anchor="end">Jan 1, 2027</text>
-<text x="160" y="218" font-size="16" fill="#f0f6fc">The first version: one window for all my programs.</text>
-<rect x="160.5" y="235.5" width="358" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="175" cy="249.5" r="4" fill="#3fb950"/>
-<text x="186" y="254.5" font-size="14" fill="#f0f6fc">Install, update, start and remove every program</text>
-<rect x="526.5" y="235.5" width="203" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="541" cy="249.5" r="4" fill="#3fb950"/>
-<text x="552" y="254.5" font-size="14" fill="#f0f6fc">Update all with one click</text>
-<rect x="160.5" y="274.5" width="289" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="175" cy="288.5" r="4" fill="#3fb950"/>
-<text x="186" y="293.5" font-size="14" fill="#f0f6fc">New programs appear by themselves</text>
-<rect x="457.5" y="274.5" width="314" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
-<circle cx="472" cy="288.5" r="4" fill="#3fb950"/>
-<text x="483" y="293.5" font-size="14" fill="#f0f6fc">Every download is checked before it runs</text>
-<text x="160" y="326" font-size="14" fill="#9198a1">New 4</text>
+<text x="160" y="64" font-size="16" fill="#f0f6fc">One place for all updates: WikiHub looks in the background and tells what is new.</text>
+<rect x="160.5" y="81.5" width="431" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="95.5" r="4" fill="#3fb950"/>
+<text x="186" y="100.5" font-size="14" fill="#f0f6fc">Looks for updates in the background and tells about them</text>
+<rect x="160.5" y="120.5" width="354" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="134.5" r="4" fill="#3fb950"/>
+<text x="186" y="139.5" font-size="14" fill="#f0f6fc">Asks the programs themselves for their version</text>
+<rect x="160.5" y="159.5" width="359" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="173.5" r="4" fill="#3fb950"/>
+<text x="186" y="178.5" font-size="14" fill="#f0f6fc">Installs programs that need administrator rights</text>
+<rect x="160.5" y="198.5" width="585" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="212.5" r="4" fill="#d29922"/>
+<text x="186" y="217.5" font-size="14" fill="#f0f6fc">Installed programs with another spelling or a version in their name were not seen</text>
+<rect x="160.5" y="237.5" width="429" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="251.5" r="4" fill="#d29922"/>
+<text x="186" y="256.5" font-size="14" fill="#f0f6fc">A second entry in Windows could show the wrong version</text>
+<text x="160" y="289" font-size="14" fill="#9198a1">New 3 · Fixed 2</text>
+<text x="110" y="336" font-size="20" fill="#f0f6fc" font-weight="600" text-anchor="end">v0.1.1</text>
+<text x="110" y="358" font-size="14" fill="#9198a1" text-anchor="end">Jan 1, 2027</text>
+<text x="160" y="335" font-size="16" fill="#f0f6fc">Each program is in the list once, in its newest version.</text>
+<rect x="160.5" y="352.5" width="368" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="366.5" r="4" fill="#d29922"/>
+<text x="186" y="371.5" font-size="14" fill="#f0f6fc">A program from two repositories was there twice</text>
+<rect x="160.5" y="391.5" width="382" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="405.5" r="4" fill="#d29922"/>
+<text x="186" y="410.5" font-size="14" fill="#f0f6fc">Icons were cut off on screens with 125 % and more</text>
+<text x="160" y="443" font-size="14" fill="#9198a1">Fixed 2</text>
+<text x="110" y="490" font-size="20" fill="#f0f6fc" font-weight="600" text-anchor="end">v0.1.0</text>
+<text x="110" y="512" font-size="14" fill="#9198a1" text-anchor="end">Jan 1, 2027</text>
+<text x="160" y="489" font-size="16" fill="#f0f6fc">The first version: one window for all my programs.</text>
+<rect x="160.5" y="506.5" width="358" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="520.5" r="4" fill="#3fb950"/>
+<text x="186" y="525.5" font-size="14" fill="#f0f6fc">Install, update, start and remove every program</text>
+<rect x="526.5" y="506.5" width="203" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="541" cy="520.5" r="4" fill="#3fb950"/>
+<text x="552" y="525.5" font-size="14" fill="#f0f6fc">Update all with one click</text>
+<rect x="160.5" y="545.5" width="289" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="175" cy="559.5" r="4" fill="#3fb950"/>
+<text x="186" y="564.5" font-size="14" fill="#f0f6fc">New programs appear by themselves</text>
+<rect x="457.5" y="545.5" width="314" height="28" rx="14" fill="#151b23" stroke="#3d444d"/>
+<circle cx="472" cy="559.5" r="4" fill="#3fb950"/>
+<text x="483" y="564.5" font-size="14" fill="#f0f6fc">Every download is checked before it runs</text>
+<text x="160" y="597" font-size="14" fill="#9198a1">New 4</text>
 </svg>

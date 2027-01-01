@@ -10,6 +10,8 @@ mod motion;
 mod palette;
 mod settings;
 mod theme;
+mod version;
+mod watch;
 mod work;
 
 /// Keeps a helper program from opening a console window.
@@ -56,6 +58,16 @@ fn arguments(mut args: impl Iterator<Item = String>) -> Start {
 }
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("--version") => {
+            use std::io::Write;
+            let _ = writeln!(std::io::stdout(), "{}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("--background") => return watch::run(),
+        Some("--stop") => return watch::stop(),
+        _ => {}
+    }
     gui::run(arguments(std::env::args().skip(1)));
 }
 

@@ -1,6 +1,7 @@
 //! What is on this computer: the list of installed programs that Windows keeps, and the work on
 //! it, which is done by the setups themselves.
 use crate::catalog::{Setup, Source};
+use crate::version;
 use sha2::Digest;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -18,7 +19,8 @@ pub struct Installed {
     pub remove: String,
 }
 
-/// Every installed program with a folder of its own.
+/// Every installed program with a folder of its own, each once. Its version is what the program
+/// says itself when it can be asked, else what its setup told Windows.
 pub fn all() -> Vec<Installed> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
     let mut out: Vec<Installed> = Vec::new();
@@ -27,10 +29,30 @@ pub fn all() -> Vec<Installed> {
         for key in list.enum_keys().flatten().filter_map(|k| list.open_subkey_with_flags(k, KEY_READ | flags).ok()) {
             let get = |n: &str| key.get_value::<String, _>(n).unwrap_or_default();
             let (name, dir) = (get("DisplayName"), PathBuf::from(get("InstallLocation").trim_matches('"')));
-            if name.is_empty() || dir.as_os_str().is_empty() || out.iter().any(|i| i.name == name) {
+            if name.is_empty() || dir.as_os_str().is_empty() {
                 continue;
             }
-            out.push(Installed { exe: program(&dir, &name), version: get("DisplayVersion"), remove: get("UninstallString"), name, dir });
+            let exe = program(&dir, &name, &get("DisplayIcon"));
+            let version = exe.as_deref().and_then(version::ask).unwrap_or_else(|| get("DisplayVersion"));
+            out.push(Installed { exe, version, remove: get("UninstallString"), name, dir });
+        }
+    }
+    once(out)
+}
+
+/// An old setup can leave a second entry for the same program. The one whose program is there
+/// counts, then the newer one.
+fn once(all: Vec<Installed>) -> Vec<Installed> {
+    let mut out: Vec<Installed> = Vec::new();
+    for i in all {
+        match out.iter_mut().find(|o| version::key(&o.name) == version::key(&i.name)) {
+            Some(o) => {
+                let (new, old) = (i.exe.is_some(), o.exe.is_some());
+                if (new && !old) || (new == old && crate::catalog::newer(&i.version, &o.version)) {
+                    *o = i;
+                }
+            }
+            None => out.push(i),
         }
     }
     out
@@ -38,12 +60,65 @@ pub fn all() -> Vec<Installed> {
 
 /// The entry of a program in the list.
 pub fn find<'a>(list: &'a [Installed], name: &str) -> Option<&'a Installed> {
-    list.iter().find(|i| i.name.eq_ignore_ascii_case(name))
+    let key = version::key(name);
+    list.iter().find(|i| version::key(&i.name) == key)
 }
 
-fn program(dir: &Path, name: &str) -> Option<PathBuf> {
-    let p = dir.join(format!("{name}.exe"));
-    p.is_file().then_some(p)
+/// The program in its folder: named like it, or the one whose icon Windows shows.
+fn program(dir: &Path, name: &str, icon: &str) -> Option<PathBuf> {
+    let plain = dir.join(format!("{name}.exe"));
+    if plain.is_file() {
+        return Some(plain);
+    }
+    let key = version::key(name);
+    let is_exe = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    let named = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| is_exe(p) && p.file_stem().is_some_and(|s| version::key(&s.to_string_lossy()) == key));
+    named.or_else(|| {
+        let icon = PathBuf::from(icon.rsplit_once(',').map_or(icon, |(p, n)| if n.trim().parse::<i32>().is_ok() { p } else { icon }).trim_matches('"'));
+        (is_exe(&icon) && icon.parent() == Some(dir) && icon.is_file() && !icon.file_name()?.to_string_lossy().to_lowercase().starts_with("unins")).then_some(icon)
+    })
+}
+
+/// File name of a program while it runs, lowercase.
+pub fn file_of(list: &[Installed], name: &str) -> String {
+    let exe = find(list, name).and_then(|i| i.exe.as_ref()?.file_name().map(|f| f.to_string_lossy().to_lowercase()));
+    exe.unwrap_or_else(|| format!("{}.exe", name.to_lowercase()))
+}
+
+/// Runs a setup and waits for it. One that needs the rights of an administrator is started again
+/// with the question of Windows for them.
+fn run(exe: &Path, args: &[&str]) -> Result<i32, Problem> {
+    const ELEVATION_REQUIRED: i32 = 740;
+    match Command::new(exe).args(args).status() {
+        Ok(s) => Ok(s.code().unwrap_or(-1)),
+        Err(e) if e.raw_os_error() == Some(ELEVATION_REQUIRED) => elevated(exe, &args.join(" ")),
+        Err(e) => Err(Problem::Other(e.to_string())),
+    }
+}
+
+fn elevated(exe: &Path, args: &str) -> Result<i32, Problem> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let file: Vec<u16> = exe.as_os_str().encode_wide().chain([0]).collect();
+    let args: Vec<u16> = args.encode_utf16().chain([0]).collect();
+    unsafe {
+        let mut i: SHELLEXECUTEINFOW = std::mem::zeroed();
+        i.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        i.fMask = SEE_MASK_NOCLOSEPROCESS;
+        i.lpVerb = windows_sys::core::w!("runas");
+        (i.lpFile, i.lpParameters, i.nShow) = (file.as_ptr(), args.as_ptr(), 1);
+        // The user can say no.
+        if ShellExecuteExW(&mut i) == 0 || i.hProcess.is_null() {
+            return Err(Problem::Stopped);
+        }
+        let mut code = 0;
+        WaitForSingleObject(i.hProcess, INFINITE);
+        GetExitCodeProcess(i.hProcess, &mut code);
+        CloseHandle(i.hProcess);
+        Ok(code as i32)
+    }
 }
 
 /// Loads a setup and checks it against the checksum of GitHub. `done` counts the bytes.
@@ -102,14 +177,11 @@ pub enum Problem {
 
 /// Runs a checked setup without its window and waits for it.
 pub fn install(setup: &Path, name: &str, version: &str) -> Result<(), Problem> {
-    let code = Command::new(setup)
-        .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"])
-        .status()
-        .map_err(|e| Problem::Other(e.to_string()))?;
+    let code = run(setup, &["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]);
     let _ = std::fs::remove_file(setup);
-    match code.code() {
-        Some(0) => {}
-        c => return Err(Problem::Setup(c.unwrap_or(-1))),
+    match code? {
+        0 => {}
+        c => return Err(Problem::Setup(c)),
     }
     let there = find(&all(), name).is_some_and(|i| !crate::catalog::newer(version, &i.version));
     if there { Ok(()) } else { Err(Problem::NotThere) }
@@ -127,12 +199,9 @@ pub fn install_self(setup: &Path) -> Result<(), Problem> {
 /// Runs the removal of a program. It goes on in a copy of itself, so the list tells the end.
 pub fn remove(i: &Installed) -> Result<(), Problem> {
     let exe = i.remove.trim().trim_matches('"');
-    let code = Command::new(exe)
-        .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-        .status()
-        .map_err(|e| Problem::Other(e.to_string()))?;
-    if code.code() != Some(0) {
-        return Err(Problem::Setup(code.code().unwrap_or(-1)));
+    let code = run(Path::new(exe), &["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])?;
+    if code != 0 {
+        return Err(Problem::Setup(code));
     }
     let end = Instant::now() + Duration::from_secs(60);
     while find(&all(), &i.name).is_some() {
@@ -186,12 +255,13 @@ pub fn running() -> Vec<String> {
     processes().into_iter().map(|p| p.1).collect()
 }
 
-pub fn is_running(list: &[String], name: &str) -> bool {
-    list.contains(&format!("{}.exe", name.to_lowercase()))
+/// `file` comes from `file_of`.
+pub fn is_running(list: &[String], file: &str) -> bool {
+    list.iter().any(|f| f == file)
 }
 
 /// The windows of a program that can be seen.
-fn windows(name: &str) -> Vec<windows_sys::Win32::Foundation::HWND> {
+fn windows(file: &str) -> Vec<windows_sys::Win32::Foundation::HWND> {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
     struct Search(Vec<u32>, Vec<HWND>);
@@ -204,21 +274,20 @@ fn windows(name: &str) -> Vec<windows_sys::Win32::Foundation::HWND> {
         }
         1
     }
-    let exe = format!("{}.exe", name.to_lowercase());
-    let mut s = Search(processes().into_iter().filter(|p| p.1 == exe).map(|p| p.0).collect(), Vec::new());
+    let mut s = Search(processes().into_iter().filter(|p| p.1 == file).map(|p| p.0).collect(), Vec::new());
     unsafe { EnumWindows(Some(each), &mut s as *mut Search as LPARAM) };
     s.1
 }
 
 /// Closes the windows of a program the way its X does, so that it can still ask about unsaved
 /// work. A window that stays is an error; a program without windows is left to its setup.
-pub fn close(name: &str) -> Result<(), Problem> {
+pub fn close(file: &str) -> Result<(), Problem> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
-    for w in windows(name) {
+    for w in windows(file) {
         unsafe { PostMessageW(w, WM_CLOSE, 0, 0) };
     }
     let end = Instant::now() + Duration::from_secs(20);
-    while !windows(name).is_empty() {
+    while !windows(file).is_empty() {
         if Instant::now() > end {
             return Err(Problem::Open);
         }
@@ -226,7 +295,7 @@ pub fn close(name: &str) -> Result<(), Problem> {
     }
     // Writing its settings may take a moment longer than its window.
     let end = Instant::now() + Duration::from_secs(3);
-    while is_running(&running(), name) && Instant::now() < end {
+    while is_running(&running(), file) && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(100));
     }
     Ok(())
@@ -284,12 +353,38 @@ mod tests {
     }
 
     #[test]
+    fn an_old_entry_does_not_hide_the_program() {
+        let i = |name: &str, version: &str, exe: Option<&str>| Installed { name: name.into(), version: version.into(), dir: "C:\\x".into(), exe: exe.map(Into::into), remove: String::new() };
+        let gone = i("PhoMiniPrint 1.2.0", "1.2.0", None);
+        let here = i("PhoMiniPrint 1.1.1", "1.1.1", Some("C:\\x\\PhoMiniPrint.exe"));
+        for l in [vec![gone.clone(), here.clone()], vec![here.clone(), gone]] {
+            let l = once(l);
+            assert_eq!((l.len(), find(&l, "PhoMiniPrint")), (1, Some(&here)));
+        }
+        assert_eq!(once(vec![i("A", "1.0", None), i("A", "1.1", None)])[0].version, "1.1");
+    }
+
+    #[test]
+    fn finds_the_program_file() {
+        let d = std::env::temp_dir().join(format!("wikihub-test-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["unins000.exe", "YtMp3Loader.exe", "Esp32LogicAnalyzer.exe"] {
+            std::fs::write(d.join(f), "").unwrap();
+        }
+        let icon = |f: &str| format!("{},0", d.join(f).display());
+        assert_eq!(program(&d, "Esp32 LogicAnalyzer", ""), Some(d.join("Esp32LogicAnalyzer.exe")));
+        assert_eq!(program(&d, "YT MPx Loader", &icon("YtMp3Loader.exe")), Some(d.join("YtMp3Loader.exe")));
+        assert_eq!(program(&d, "Other", &icon("unins000.exe")), None);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
     fn sees_running_programs() {
         let me = std::env::current_exe().unwrap();
-        let me = me.file_stem().unwrap().to_string_lossy().to_string();
+        let me = me.file_name().unwrap().to_string_lossy().to_lowercase();
         let list = running();
         assert!(is_running(&list, &me), "{me} in {list:?}");
-        assert!(!is_running(&list, "no such program"));
+        assert!(!is_running(&list, "no such program.exe"));
     }
 
     #[test]

@@ -29,8 +29,8 @@ struct Inner {
     busy: bool,
     /// The one being loaded shall stop.
     stop: bool,
-    /// Counts what ended, so that the window knows when to look again.
-    ended: u64,
+    /// What is installed after the last job, for the window.
+    installed: Option<Vec<local::Installed>>,
     /// The setup of WikiHub itself runs: this window has to go.
     leaving: bool,
 }
@@ -51,8 +51,8 @@ impl Work {
         self.loaded.load(Relaxed)
     }
 
-    pub fn ended(&self) -> u64 {
-        self.inner.lock().unwrap().ended
+    pub fn take_installed(&self) -> Option<Vec<local::Installed>> {
+        self.inner.lock().unwrap().installed.take()
     }
 
     pub fn leaving(&self) -> bool {
@@ -120,12 +120,13 @@ impl Work {
                     local::find(&local::all(), &tool.name).map_or(Ok(()), local::remove)
                 }
             };
+            let now = local::all();
             let mut i = self.inner.lock().unwrap();
+            i.installed = Some(now);
             match result {
                 Ok(()) | Err(Problem::Stopped) => i.states.remove(&tool.name),
                 Err(p) => i.states.insert(tool.name.clone(), State::Failed(p)),
             };
-            i.ended += 1;
             drop(i);
             wake();
         }
@@ -140,13 +141,15 @@ impl Work {
         self.set(&tool.name, State::Installing);
         wake();
         if tool.name == crate::gui::NAME {
+            crate::watch::stop();
             local::install_self(&setup)?;
             self.inner.lock().unwrap().leaving = true;
             return Ok(());
         }
-        let ran = local::is_running(&local::running(), &tool.name);
+        let file = local::file_of(&local::all(), &tool.name);
+        let ran = local::is_running(&local::running(), &file);
         if ran {
-            if let Err(p) = local::close(&tool.name) {
+            if let Err(p) = local::close(&file) {
                 let _ = std::fs::remove_file(&setup);
                 return Err(p);
             }
@@ -155,7 +158,7 @@ impl Work {
         // What was open before the update is open again afterwards.
         if ran {
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            if !local::is_running(&local::running(), &tool.name) {
+            if !local::is_running(&local::running(), &file) {
                 if let Some(i) = local::find(&local::all(), &tool.name) {
                     let _ = local::start(i);
                 }
@@ -192,7 +195,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(w.state("B"), Some(State::Failed(Problem::NoChecksum)));
-        assert_eq!(w.ended(), 1);
+        assert!(w.take_installed().is_some());
         w.forget("B");
         assert_eq!(w.state("B"), None);
     }
