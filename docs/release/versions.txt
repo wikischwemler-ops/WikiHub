@@ -1,0 +1,11 @@
+# Source of the version line in README.md and docs/versions.md.
+# One block per version, newest first: "version date", one or two short sentences,
+# then the changes: "+" new, "~" changed, "!" fixed.
+# After a change run: python tools/make_version_line.py
+
+0.1.0 2027-01-01
+The first version: one window for all my programs.
++ Install, update, start and remove every program
++ Update all with one click
++ New programs appear by themselves
++ Every download is checked before it runs
